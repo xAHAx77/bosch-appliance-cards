@@ -139,5 +139,12 @@ I18N.en = {
   "error.laufrichtung": "laufrichtung: rechts_nach_links or links_nach_rechts",
   "error.programmwahl": "programmwahl: tasten or drehknopf",
   "error.standard_programm": "standard_programm: daempfen, regenerieren, gaeren, auftauen",
-  "picker.description": "Control panel with message line"
+  "picker.description": "Control panel with message line",
+  "editor.standard_zusatz_1": "Default extra function 1",
+  "editor.standard_zusatz_2": "Default extra function 2",
+  "editor.standard_trockenziel": "Default drying target",
+  "option.no_extra": "None",
+  "msg.default_unavailable": "A default setting is not available on this appliance",
+  "error.standard_dishwasher": "standard_programm: intensiv, auto, eco, leise, express, maschinenpflege; standard_zusatz: extra_trocknen, halbe_beladung, speed_perfect",
+  "error.standard_trockenziel": "standard_trockenziel: schranktrocken_plus, schranktrocken, buegeltrocken"
 };

@@ -9,8 +9,49 @@ class BoschCard extends HTMLElement {
   get busyStates() { return ['run', 'pause', 'delayedstart']; }
   _findDevice(all) { return undefined; }
   _validate(config) {}
-  _reset() { this._delay = 0; this._error = null; this._info = null; }
-  _beforeRender() {}
+  _reset() { this._delay = 0; this._error = null; this._info = null; this._wasOn = undefined; }
+  // Standard: beim Einschalten die eingestellten Vorgaben an das Gerät senden
+  _beforeRender() {
+    const on_ = this._isOn();
+    if (on_ === undefined) return;
+    // Gerade eingeschaltet: Wechsel beobachtet, oder Karte höchstens 2 Minuten danach geöffnet
+    const changed = Date.parse((this._s('power') || this._s('operation_state'))?.last_changed);
+    const fresh = this._wasOn === false || (this._wasOn === undefined && Date.now() - changed < 120000);
+    this._wasOn = on_;
+    if (on_ && fresh && !this._busy()) this._runDefaults();
+  }
+  async _onPowerOn() {}
+  async _runDefaults() {
+    if (this._applying) return;
+    this._applying = true;
+    try { await this._onPowerOn(); }
+    catch (e) { this._error = e.message || 'msg.action_failed'; }
+    this._applying = false; this._sig = null; this._render();
+  }
+  // true/false, undefined solange unbekannt
+  _isOn() {
+    const power = this._s('power')?.state, op = this._op();
+    if (power === 'off' || op === 'inactive') return false;
+    if (power === 'on') return true;
+    return op && op !== 'unavailable' && op !== 'unknown' ? true : undefined;
+  }
+  // Wartet, bis das Gerät etwas meldet; bricht ab, wenn es aus ist oder läuft
+  async _waitFor(ready, ms = 15000) {
+    for (let waited = 0; ; waited += 500) {
+      if (this._isOn() === false || this._busy()) return false;
+      if (ready()) return true;
+      if (waited >= ms) return false;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+  // Programm wählen und warten, bis das Gerät es übernommen hat
+  async _defaultProgram(value) {
+    if (!await this._waitFor(() => this._options().length)) return false;
+    if (!this._options().includes(value)) { this._info = 'msg.default_unavailable'; return false; }
+    if (this._s('selected_program')?.state !== value)
+      await this._hass.callService('select', 'select_option', { entity_id: this._map.selected_program, option: value });
+    return this._waitFor(() => this._s('selected_program')?.state === value);
+  }
   _sigExtra() { return []; }
   _priorityMessages() { return []; }    // stehen vor den Ereignissen
   _hints() { return []; }               // stehen ganz am Ende
@@ -90,6 +131,7 @@ class BoschCard extends HTMLElement {
   // ----- Bausteine der Bedienleiste -----
   // label: übersetzter Text, ein Zeilenumbruch trennt die beiden Zeilen der Taste
   _btn(action, value, label, active, disabled) {
+    if (this._off) active = false; // ausgeschaltet leuchtet nichts
     return `<button data-a="${action}" data-v="${esc(value)}" class="${active ? 'act' : ''}" ${disabled ? 'disabled' : ''}
       aria-pressed="${!!active}"><i></i><span>${label.split('\n').join('<br>')}</span></button>`;
   }
@@ -102,7 +144,7 @@ class BoschCard extends HTMLElement {
       return `<div class="group">${entries.map((e) =>
         this._btn('program', e.value || '', e.label, e.value && e.value === current, !e.value || busy)).join('')}</div>`;
     const n = this._entries.length, i = this._entries.findIndex((e) => e.value === current);
-    const angle = i < 0 || n < 2 ? 0 : Math.round(-135 + (270 * i) / (n - 1));
+    const angle = this._off || i < 0 || n < 2 ? 0 : Math.round(-135 + (270 * i) / (n - 1));
     const locked = busy || !n ? 'disabled' : '';
     const button = (cls, step, label, content) =>
       `<button class="${cls}" data-a="step" data-v="${step}" aria-label="${this._t('common.program')} ${label}" ${locked}>${content}</button>`;
@@ -113,7 +155,7 @@ class BoschCard extends HTMLElement {
   // Programmname im Display (nur beim Drehknopf nötig)
   _programLine(prefix) {
     if (!this._knob) return '';
-    const value = this._selection;
+    const value = this._off ? undefined : this._selection;
     const e = this._entries.find((x) => x.value === value);
     let name = '–';
     if (e) name = e.name ?? oneLine(e.label);
@@ -172,11 +214,12 @@ class BoschCard extends HTMLElement {
       return;
     }
     const op = this._op(), busy = this._busy();
+    this._off = this._isOn() === false;
     const { panel, current, others, prefix } = this._view(op, busy);
     const power = this._s('power')?.state === 'on';
     const progress = busy ? num(this._s('program_progress')) || 0 : op === 'finished' ? 100 : 0;
     const more = others.length && !busy && !this._knob ? `<div class="more">${others.map((o) =>
-      `<button data-a="program" data-v="${esc(o)}" class="${o === current ? 'act' : ''}"><i></i>${esc(this._label(o, prefix))}</button>`).join('')}</div>` : '';
+      `<button data-a="program" data-v="${esc(o)}" class="${o === current && !this._off ? 'act' : ''}"><i></i>${esc(this._label(o, prefix))}</button>`).join('')}</div>` : '';
 
     this.shadowRoot.innerHTML = `<style>${BASE_CSS}${this.constructor.css}</style>
     <ha-card>

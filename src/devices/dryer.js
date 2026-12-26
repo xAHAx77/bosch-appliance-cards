@@ -8,8 +8,38 @@ const TARGETS = [['cupboard_plus', 'cupboard_dry_plus'], ['cupboard', 'cupboard_
 const SHIRTS = ['shirts5', 'business', 'shirt1'];
 const DEVICE_ONLY = ['anticrease', 'speed', 'gentle', 'half_load'];
 
+// Werte für standard_trockenziel -> [Textschlüssel, Trockenziel]
+const TARGET_IDS = { schranktrocken_plus: TARGETS[0], schranktrocken: TARGETS[1], buegeltrocken: TARGETS[2] };
+
 class DryerCard extends BoschCard {
   static prefix = 'dryer';
+  // standard_programm ist der Programmname ohne Präfix, z. B. cotton; die Liste kommt vom Gerät
+  static editorFields(t, { hass, config }) {
+    const entity = Object.values(hass.entities || {}).find((e) => e.platform === 'home_connect' && e.translation_key === 'selected_program' &&
+      (!config.device_id || e.device_id === config.device_id) && (hass.states[e.entity_id]?.attributes.options || []).some((o) => o.startsWith(P)));
+    const programs = (hass.states?.[entity?.entity_id]?.attributes.options || []).map((o) => o.replace(P, ''));
+    if (config.standard_programm && !programs.includes(config.standard_programm)) programs.push(config.standard_programm);
+    const name = (id) => (I18N.de[`dryer.program.${id}`] ? t(`dryer.program.${id}`) : id.replace(/_/g, ' '));
+    return [
+      { name: 'standard_programm', selector: { select: { mode: 'dropdown',
+        options: [{ value: '', label: t('option.none') }, ...programs.map((id) => ({ value: id, label: name(id) }))] } } },
+      { name: 'standard_trockenziel', selector: { select: { mode: 'dropdown', options: [{ value: '', label: t('option.none') },
+        ...Object.entries(TARGET_IDS).map(([value, [text]]) => ({ value, label: oneLine(t(`dryer.${text}`)) }))] } } },
+    ];
+  }
+  _validate(config) {
+    const target = config?.standard_trockenziel;
+    if (target && !TARGET_IDS[target]) throw new Error(translate(config.sprache ?? 'de', 'error.standard_trockenziel'));
+  }
+  async _onPowerOn() {
+    const { standard_programm: program, standard_trockenziel: id } = this._config;
+    if (program && !await this._defaultProgram(P + program)) return;
+    if (!id) return;
+    const target = TARGET + TARGET_IDS[id][1];
+    const offered = () => this._usable('drying_target') && this._s('drying_target').attributes.options?.includes(target);
+    if (!await this._waitFor(offered, 5000)) { if (this._isOn() && !this._busy()) this._info = 'msg.default_unavailable'; return; }
+    if (this._s('drying_target').state !== target) await this._select(this._map.drying_target, target);
+  }
   static programmwahl = 'drehknopf';
   static css = `
     button.dim{opacity:.45}

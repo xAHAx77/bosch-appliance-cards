@@ -65,7 +65,7 @@ class SteamOvenCard extends BoschCard {
         this._program = null; this._temp = null; this._delay = 0; this._minutes = this._defaultMinutes();
         const i = IDS.indexOf(this._config.standard_programm);
         const options = this._options();
-        const keys = i < 0 ? [] : PROGRAMS[i][2].map((k) => P + k);
+        const keys = i < 0 ? [] : PROGRAMS[i][1].map((k) => P + k);
         this._program = keys.find((k) => options.includes(k)) || keys[0] || null;
       }
       this._wasOn = isOn;
@@ -81,7 +81,7 @@ class SteamOvenCard extends BoschCard {
   _temperature(prog) {
     const std = Number(this._config.standard_temperatur);
     const i = IDS.indexOf(this._config.standard_programm);
-    const own = std && (i < 0 || prog.keys[0] === P + PROGRAMS[i][2][0]) ? std : prog.def;
+    const own = std && (i < 0 || prog.keys[0] === P + PROGRAMS[i][1][0]) ? std : prog.def;
     return Math.min(prog.max, Math.max(prog.min, this._temp ?? own));
   }
   // Gewähltes bzw. laufendes Programm samt Temperaturgrenzen
@@ -98,6 +98,7 @@ class SteamOvenCard extends BoschCard {
   }
 
   _display(op, busy) {
+    if (this._off) return '– –';
     if (busy) return this._remaining() || '– –';
     return op === 'finished' ? '0h:00m' : this._clock(this._minutes);
   }
@@ -112,7 +113,7 @@ class SteamOvenCard extends BoschCard {
     const stepper = (name, key, text) => { const label = this._own(name); return `<div class="step"><span>${label}</span><div>
       <button data-a="${key}" data-v="-1" aria-label="${label} −" ${busy ? 'disabled' : ''}>−</button><b>${text}</b>
       <button data-a="${key}" data-v="1" aria-label="${label} +" ${busy ? 'disabled' : ''}>+</button></div></div>`; };
-    const temp = busy ? num(this._s('setpoint_temperature')) ?? this._temp : this._temperature(prog);
+    const temp = this._off ? null : busy ? num(this._s('setpoint_temperature')) ?? this._temp : this._temperature(prog);
     const actual = num(this._s('oven_current_cavity_temperature'));
     const alarm = num(this._s('alarm_clock')) > 0;
     const pausable = (op === 'run' && this._usable('pause_program')) || (op === 'pause' && this._usable('resume_program'));
@@ -121,7 +122,7 @@ class SteamOvenCard extends BoschCard {
         <div class="sub">${temp != null ? temp + ' °C' : ''}${actual != null ? ` · ${this._own('actual')} ${Math.round(actual)} °C` : ''}</div>
         ${this._programLine(P)}<div class="lamps">${this._lamp(this._t('common.door'), this._s('door')?.state === 'open')}${this._lamp(this._own('alarm'), alarm)}
         ${this._wlanLamp()}</div></div>
-      <div class="group">${stepper('temperature', 'temp', temp != null ? temp + '°' : '–')}${stepper('duration', 'minutes', this._minutes + "'")}</div>
+      <div class="group">${stepper('temperature', 'temp', temp != null ? temp + '°' : '–')}${stepper('duration', 'minutes', this._off ? '–' : this._minutes + "'")}</div>
       <div class="group">
         ${this._btn('delay', '', this._delay ? this._t('common.delay').split('\n')[0] + '\n+' + this._delay + 'h' : this._t('common.delay'), this._delay > 0, busy)}
         ${this._btn('alarm', '', this._own('alarm') + '\n' + this._minutes + ' min', alarm, !this._usable('alarm_clock'))}

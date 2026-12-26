@@ -20,7 +20,7 @@ class BoschCardEditor extends HTMLElement {
     if (data.meldungen === 'einzeilig') schema.push(
       selectField('laufrichtung', t, [['rechts_nach_links', 'option.rtl'], ['links_nach_rechts', 'option.ltr']]),
       { name: 'trennzeichen', selector: { text: {} } });
-    return schema.concat(this.card.editorFields?.(t) || []);
+    return schema.concat(this.card.editorFields?.(t, { hass: this._hass, config: data }) || []);
   }
 
   _render() {
@@ -33,7 +33,7 @@ class BoschCardEditor extends HTMLElement {
         if (config.meldungen === 'einzeilig' && config.trennzeichen === undefined) config.trennzeichen = '';
         if (!config.title) delete config.title;
         if (!config.device_id) delete config.device_id;
-        for (const { name } of this.card.editorFields?.((key) => key) || [])
+        for (const { name } of this.card.editorFields?.((key) => key, { hass: this._hass, config }) || [])
           if (config[name] === '' || config[name] === undefined || config[name] === null) delete config[name];
         this._config = config;
         this._render();

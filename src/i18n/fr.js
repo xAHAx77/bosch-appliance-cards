@@ -139,5 +139,12 @@ I18N.fr = {
   "error.laufrichtung": "laufrichtung : rechts_nach_links ou links_nach_rechts",
   "error.programmwahl": "programmwahl : tasten ou drehknopf",
   "error.standard_programm": "standard_programm : daempfen, regenerieren, gaeren, auftauen",
-  "picker.description": "Bandeau de commande avec ligne de messages"
+  "picker.description": "Bandeau de commande avec ligne de messages",
+  "editor.standard_zusatz_1": "Fonction supplémentaire par défaut 1",
+  "editor.standard_zusatz_2": "Fonction supplémentaire par défaut 2",
+  "editor.standard_trockenziel": "Degré de séchage par défaut",
+  "option.no_extra": "Aucune",
+  "msg.default_unavailable": "Un réglage par défaut n’est pas disponible sur cet appareil",
+  "error.standard_dishwasher": "standard_programm: intensiv, auto, eco, leise, express, maschinenpflege; standard_zusatz: extra_trocknen, halbe_beladung, speed_perfect",
+  "error.standard_trockenziel": "standard_trockenziel: schranktrocken_plus, schranktrocken, buegeltrocken"
 };

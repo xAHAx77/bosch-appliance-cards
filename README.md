@@ -71,6 +71,21 @@ Einstellungen wie beim Geschirrspüler.
 type: custom:bosch-dryer-card
 ```
 
+## Standardeinstellungen beim Einschalten
+
+```yaml
+# Geschirrspüler
+standard_programm: auto          # intensiv | auto | eco | leise | express | maschinenpflege
+standard_zusatz_1: halbe_beladung  # extra_trocknen | halbe_beladung | speed_perfect (optional)
+standard_zusatz_2: speed_perfect   # optional
+
+# Trockner
+standard_programm: cotton        # Programmname des Geräts, im Editor auswählbar
+standard_trockenziel: schranktrocken  # schranktrocken_plus | schranktrocken | buegeltrocken
+```
+
+Geschirrspüler und Trockner erhalten die Vorgaben, wenn die Karte das Einschalten sieht (Dashboard geöffnet) oder höchstens 2 Minuten danach geöffnet wird. Ohne offenes Dashboard passiert nichts; dafür eignet sich eine Automation.
+
 ## Entwicklung
 
 - `src/i18n/`: je Sprache eine Datei. Für eine neue Sprache `de.js` kopieren, `I18N.<kürzel>` umbenennen und die Texte übersetzen; `build.py` meldet fehlende Schlüssel

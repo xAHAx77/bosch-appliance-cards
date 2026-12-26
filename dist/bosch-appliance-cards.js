@@ -1,4 +1,4 @@
-/* Bosch Appliance Cards 1.4.0 – erzeugt mit build.py, bitte in src/ ändern */
+/* Bosch Appliance Cards 1.5.0 – erzeugt mit build.py, bitte in src/ ändern */
 /* Erstellt mit Unterstützung von Claude (KI-Assistent von Anthropic), Code überwiegend KI-generiert. */
 (() => {
 const I18N = {};
@@ -143,7 +143,14 @@ I18N.de = {
   "error.laufrichtung": "laufrichtung: rechts_nach_links oder links_nach_rechts",
   "error.programmwahl": "programmwahl: tasten oder drehknopf",
   "error.standard_programm": "standard_programm: daempfen, regenerieren, gaeren, auftauen",
-  "picker.description": "Bedienleiste mit Meldungszeile"
+  "picker.description": "Bedienleiste mit Meldungszeile",
+  "editor.standard_zusatz_1": "Standard-Zusatzfunktion 1",
+  "editor.standard_zusatz_2": "Standard-Zusatzfunktion 2",
+  "editor.standard_trockenziel": "Standard-Trockenziel",
+  "option.no_extra": "Keine",
+  "msg.default_unavailable": "Eine Standardeinstellung ist auf diesem Gerät nicht verfügbar",
+  "error.standard_dishwasher": "standard_programm: intensiv, auto, eco, leise, express, maschinenpflege; standard_zusatz: extra_trocknen, halbe_beladung, speed_perfect",
+  "error.standard_trockenziel": "standard_trockenziel: schranktrocken_plus, schranktrocken, buegeltrocken"
 };
 
 // Erstellt mit Unterstützung von Claude (KI-Assistent von Anthropic), Code überwiegend KI-generiert.
@@ -287,7 +294,14 @@ I18N.en = {
   "error.laufrichtung": "laufrichtung: rechts_nach_links or links_nach_rechts",
   "error.programmwahl": "programmwahl: tasten or drehknopf",
   "error.standard_programm": "standard_programm: daempfen, regenerieren, gaeren, auftauen",
-  "picker.description": "Control panel with message line"
+  "picker.description": "Control panel with message line",
+  "editor.standard_zusatz_1": "Default extra function 1",
+  "editor.standard_zusatz_2": "Default extra function 2",
+  "editor.standard_trockenziel": "Default drying target",
+  "option.no_extra": "None",
+  "msg.default_unavailable": "A default setting is not available on this appliance",
+  "error.standard_dishwasher": "standard_programm: intensiv, auto, eco, leise, express, maschinenpflege; standard_zusatz: extra_trocknen, halbe_beladung, speed_perfect",
+  "error.standard_trockenziel": "standard_trockenziel: schranktrocken_plus, schranktrocken, buegeltrocken"
 };
 
 // Erstellt mit Unterstützung von Claude (KI-Assistent von Anthropic), Code überwiegend KI-generiert.
@@ -431,7 +445,14 @@ I18N.fr = {
   "error.laufrichtung": "laufrichtung : rechts_nach_links ou links_nach_rechts",
   "error.programmwahl": "programmwahl : tasten ou drehknopf",
   "error.standard_programm": "standard_programm : daempfen, regenerieren, gaeren, auftauen",
-  "picker.description": "Bandeau de commande avec ligne de messages"
+  "picker.description": "Bandeau de commande avec ligne de messages",
+  "editor.standard_zusatz_1": "Fonction supplémentaire par défaut 1",
+  "editor.standard_zusatz_2": "Fonction supplémentaire par défaut 2",
+  "editor.standard_trockenziel": "Degré de séchage par défaut",
+  "option.no_extra": "Aucune",
+  "msg.default_unavailable": "Un réglage par défaut n’est pas disponible sur cet appareil",
+  "error.standard_dishwasher": "standard_programm: intensiv, auto, eco, leise, express, maschinenpflege; standard_zusatz: extra_trocknen, halbe_beladung, speed_perfect",
+  "error.standard_trockenziel": "standard_trockenziel: schranktrocken_plus, schranktrocken, buegeltrocken"
 };
 
 // Erstellt mit Unterstützung von Claude (KI-Assistent von Anthropic), Code überwiegend KI-generiert.
@@ -545,7 +566,7 @@ class BoschCardEditor extends HTMLElement {
     if (data.meldungen === 'einzeilig') schema.push(
       selectField('laufrichtung', t, [['rechts_nach_links', 'option.rtl'], ['links_nach_rechts', 'option.ltr']]),
       { name: 'trennzeichen', selector: { text: {} } });
-    return schema.concat(this.card.editorFields?.(t) || []);
+    return schema.concat(this.card.editorFields?.(t, { hass: this._hass, config: data }) || []);
   }
 
   _render() {
@@ -558,7 +579,7 @@ class BoschCardEditor extends HTMLElement {
         if (config.meldungen === 'einzeilig' && config.trennzeichen === undefined) config.trennzeichen = '';
         if (!config.title) delete config.title;
         if (!config.device_id) delete config.device_id;
-        for (const { name } of this.card.editorFields?.((key) => key) || [])
+        for (const { name } of this.card.editorFields?.((key) => key, { hass: this._hass, config }) || [])
           if (config[name] === '' || config[name] === undefined || config[name] === null) delete config[name];
         this._config = config;
         this._render();
@@ -586,8 +607,49 @@ class BoschCard extends HTMLElement {
   get busyStates() { return ['run', 'pause', 'delayedstart']; }
   _findDevice(all) { return undefined; }
   _validate(config) {}
-  _reset() { this._delay = 0; this._error = null; this._info = null; }
-  _beforeRender() {}
+  _reset() { this._delay = 0; this._error = null; this._info = null; this._wasOn = undefined; }
+  // Standard: beim Einschalten die eingestellten Vorgaben an das Gerät senden
+  _beforeRender() {
+    const on_ = this._isOn();
+    if (on_ === undefined) return;
+    // Gerade eingeschaltet: Wechsel beobachtet, oder Karte höchstens 2 Minuten danach geöffnet
+    const changed = Date.parse((this._s('power') || this._s('operation_state'))?.last_changed);
+    const fresh = this._wasOn === false || (this._wasOn === undefined && Date.now() - changed < 120000);
+    this._wasOn = on_;
+    if (on_ && fresh && !this._busy()) this._runDefaults();
+  }
+  async _onPowerOn() {}
+  async _runDefaults() {
+    if (this._applying) return;
+    this._applying = true;
+    try { await this._onPowerOn(); }
+    catch (e) { this._error = e.message || 'msg.action_failed'; }
+    this._applying = false; this._sig = null; this._render();
+  }
+  // true/false, undefined solange unbekannt
+  _isOn() {
+    const power = this._s('power')?.state, op = this._op();
+    if (power === 'off' || op === 'inactive') return false;
+    if (power === 'on') return true;
+    return op && op !== 'unavailable' && op !== 'unknown' ? true : undefined;
+  }
+  // Wartet, bis das Gerät etwas meldet; bricht ab, wenn es aus ist oder läuft
+  async _waitFor(ready, ms = 15000) {
+    for (let waited = 0; ; waited += 500) {
+      if (this._isOn() === false || this._busy()) return false;
+      if (ready()) return true;
+      if (waited >= ms) return false;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+  // Programm wählen und warten, bis das Gerät es übernommen hat
+  async _defaultProgram(value) {
+    if (!await this._waitFor(() => this._options().length)) return false;
+    if (!this._options().includes(value)) { this._info = 'msg.default_unavailable'; return false; }
+    if (this._s('selected_program')?.state !== value)
+      await this._hass.callService('select', 'select_option', { entity_id: this._map.selected_program, option: value });
+    return this._waitFor(() => this._s('selected_program')?.state === value);
+  }
   _sigExtra() { return []; }
   _priorityMessages() { return []; }    // stehen vor den Ereignissen
   _hints() { return []; }               // stehen ganz am Ende
@@ -667,6 +729,7 @@ class BoschCard extends HTMLElement {
   // ----- Bausteine der Bedienleiste -----
   // label: übersetzter Text, ein Zeilenumbruch trennt die beiden Zeilen der Taste
   _btn(action, value, label, active, disabled) {
+    if (this._off) active = false; // ausgeschaltet leuchtet nichts
     return `<button data-a="${action}" data-v="${esc(value)}" class="${active ? 'act' : ''}" ${disabled ? 'disabled' : ''}
       aria-pressed="${!!active}"><i></i><span>${label.split('\n').join('<br>')}</span></button>`;
   }
@@ -679,7 +742,7 @@ class BoschCard extends HTMLElement {
       return `<div class="group">${entries.map((e) =>
         this._btn('program', e.value || '', e.label, e.value && e.value === current, !e.value || busy)).join('')}</div>`;
     const n = this._entries.length, i = this._entries.findIndex((e) => e.value === current);
-    const angle = i < 0 || n < 2 ? 0 : Math.round(-135 + (270 * i) / (n - 1));
+    const angle = this._off || i < 0 || n < 2 ? 0 : Math.round(-135 + (270 * i) / (n - 1));
     const locked = busy || !n ? 'disabled' : '';
     const button = (cls, step, label, content) =>
       `<button class="${cls}" data-a="step" data-v="${step}" aria-label="${this._t('common.program')} ${label}" ${locked}>${content}</button>`;
@@ -690,7 +753,7 @@ class BoschCard extends HTMLElement {
   // Programmname im Display (nur beim Drehknopf nötig)
   _programLine(prefix) {
     if (!this._knob) return '';
-    const value = this._selection;
+    const value = this._off ? undefined : this._selection;
     const e = this._entries.find((x) => x.value === value);
     let name = '–';
     if (e) name = e.name ?? oneLine(e.label);
@@ -749,11 +812,12 @@ class BoschCard extends HTMLElement {
       return;
     }
     const op = this._op(), busy = this._busy();
+    this._off = this._isOn() === false;
     const { panel, current, others, prefix } = this._view(op, busy);
     const power = this._s('power')?.state === 'on';
     const progress = busy ? num(this._s('program_progress')) || 0 : op === 'finished' ? 100 : 0;
     const more = others.length && !busy && !this._knob ? `<div class="more">${others.map((o) =>
-      `<button data-a="program" data-v="${esc(o)}" class="${o === current ? 'act' : ''}"><i></i>${esc(this._label(o, prefix))}</button>`).join('')}</div>` : '';
+      `<button data-a="program" data-v="${esc(o)}" class="${o === current && !this._off ? 'act' : ''}"><i></i>${esc(this._label(o, prefix))}</button>`).join('')}</div>` : '';
 
     this.shadowRoot.innerHTML = `<style>${BASE_CSS}${this.constructor.css}</style>
     <ha-card>
@@ -825,8 +889,47 @@ const EVENTS = [
   ['program_aborted', 'warn', 'msg.program_aborted'],
 ];
 
+// Werte für standard_zusatz_1/2: Name in der Konfiguration -> [Textschlüssel, Schalter]
+const EXTRAS = { extra_trocknen: OPTIONS[0], halbe_beladung: OPTIONS[1], speed_perfect: OPTIONS[2] };
+// Werte für standard_programm, Reihenfolge wie in PROGRAMS
+const IDS = ['intensiv', 'auto', 'eco', 'leise', 'express', 'maschinenpflege'];
+const extrasOf = (config) => [config.standard_zusatz_1, config.standard_zusatz_2].filter(Boolean);
+
 class DishwasherCard extends BoschCard {
   static prefix = 'dishwasher';
+  static editorFields(t) {
+    const name = (key) => () => oneLine(t(`dishwasher.${key}`));
+    const field = (field_, none, options) => selectField(field_, (key) => (typeof key === 'function' ? key() : t(key)), [['', none], ...options]);
+    const extras = Object.entries(EXTRAS).map(([id, [text]]) => [id, name(text)]);
+    return [
+      field('standard_programm', 'option.none', PROGRAMS.map(([text], i) => [IDS[i], name(text)])),
+      field('standard_zusatz_1', 'option.no_extra', extras),
+      field('standard_zusatz_2', 'option.no_extra', extras),
+    ];
+  }
+  _validate(config) {
+    const fail = () => { throw new Error(translate(config.sprache ?? 'de', 'error.standard_dishwasher')); };
+    if (config?.standard_programm && !IDS.includes(config.standard_programm)) fail();
+    if (extrasOf(config || {}).some((x) => !EXTRAS[x])) fail();
+  }
+  async _onPowerOn() {
+    const i = IDS.indexOf(this._config.standard_programm), wanted = extrasOf(this._config).map((x) => EXTRAS[x][1]);
+    if (i < 0 && !wanted.length) return;
+    if (i >= 0) {
+      if (!await this._waitFor(() => this._options().length)) return;
+      const value = PROGRAMS[i][1].map((k) => P + k).find((v) => this._options().includes(v));
+      if (!await this._defaultProgram(value || P + PROGRAMS[i][1][0])) return;
+    }
+    await this._waitFor(() => wanted.every((key) => this._usable(key)), 5000);
+    // Mit Standardprogramm werden auch die nicht gewählten Zusätze ausgeschaltet
+    for (const [, key] of OPTIONS) {
+      const want = wanted.includes(key);
+      if (!want && i < 0) continue;
+      if (!this._usable(key)) { if (want) this._info = 'msg.default_unavailable'; continue; }
+      if ((this._s(key).state === 'on') !== want)
+        await this._hass.callService('switch', want ? 'turn_on' : 'turn_off', { entity_id: this._map[key] });
+    }
+  }
   get events() { return EVENTS; }
   _findDevice(all) { return this._deviceByProgram(all, P); }
 
@@ -907,8 +1010,38 @@ const TARGETS = [['cupboard_plus', 'cupboard_dry_plus'], ['cupboard', 'cupboard_
 const SHIRTS = ['shirts5', 'business', 'shirt1'];
 const DEVICE_ONLY = ['anticrease', 'speed', 'gentle', 'half_load'];
 
+// Werte für standard_trockenziel -> [Textschlüssel, Trockenziel]
+const TARGET_IDS = { schranktrocken_plus: TARGETS[0], schranktrocken: TARGETS[1], buegeltrocken: TARGETS[2] };
+
 class DryerCard extends BoschCard {
   static prefix = 'dryer';
+  // standard_programm ist der Programmname ohne Präfix, z. B. cotton; die Liste kommt vom Gerät
+  static editorFields(t, { hass, config }) {
+    const entity = Object.values(hass.entities || {}).find((e) => e.platform === 'home_connect' && e.translation_key === 'selected_program' &&
+      (!config.device_id || e.device_id === config.device_id) && (hass.states[e.entity_id]?.attributes.options || []).some((o) => o.startsWith(P)));
+    const programs = (hass.states?.[entity?.entity_id]?.attributes.options || []).map((o) => o.replace(P, ''));
+    if (config.standard_programm && !programs.includes(config.standard_programm)) programs.push(config.standard_programm);
+    const name = (id) => (I18N.de[`dryer.program.${id}`] ? t(`dryer.program.${id}`) : id.replace(/_/g, ' '));
+    return [
+      { name: 'standard_programm', selector: { select: { mode: 'dropdown',
+        options: [{ value: '', label: t('option.none') }, ...programs.map((id) => ({ value: id, label: name(id) }))] } } },
+      { name: 'standard_trockenziel', selector: { select: { mode: 'dropdown', options: [{ value: '', label: t('option.none') },
+        ...Object.entries(TARGET_IDS).map(([value, [text]]) => ({ value, label: oneLine(t(`dryer.${text}`)) }))] } } },
+    ];
+  }
+  _validate(config) {
+    const target = config?.standard_trockenziel;
+    if (target && !TARGET_IDS[target]) throw new Error(translate(config.sprache ?? 'de', 'error.standard_trockenziel'));
+  }
+  async _onPowerOn() {
+    const { standard_programm: program, standard_trockenziel: id } = this._config;
+    if (program && !await this._defaultProgram(P + program)) return;
+    if (!id) return;
+    const target = TARGET + TARGET_IDS[id][1];
+    const offered = () => this._usable('drying_target') && this._s('drying_target').attributes.options?.includes(target);
+    if (!await this._waitFor(offered, 5000)) { if (this._isOn() && !this._busy()) this._info = 'msg.default_unavailable'; return; }
+    if (this._s('drying_target').state !== target) await this._select(this._map.drying_target, target);
+  }
   static programmwahl = 'drehknopf';
   static css = `
     button.dim{opacity:.45}
@@ -1078,7 +1211,7 @@ class SteamOvenCard extends BoschCard {
         this._program = null; this._temp = null; this._delay = 0; this._minutes = this._defaultMinutes();
         const i = IDS.indexOf(this._config.standard_programm);
         const options = this._options();
-        const keys = i < 0 ? [] : PROGRAMS[i][2].map((k) => P + k);
+        const keys = i < 0 ? [] : PROGRAMS[i][1].map((k) => P + k);
         this._program = keys.find((k) => options.includes(k)) || keys[0] || null;
       }
       this._wasOn = isOn;
@@ -1094,7 +1227,7 @@ class SteamOvenCard extends BoschCard {
   _temperature(prog) {
     const std = Number(this._config.standard_temperatur);
     const i = IDS.indexOf(this._config.standard_programm);
-    const own = std && (i < 0 || prog.keys[0] === P + PROGRAMS[i][2][0]) ? std : prog.def;
+    const own = std && (i < 0 || prog.keys[0] === P + PROGRAMS[i][1][0]) ? std : prog.def;
     return Math.min(prog.max, Math.max(prog.min, this._temp ?? own));
   }
   // Gewähltes bzw. laufendes Programm samt Temperaturgrenzen
@@ -1111,6 +1244,7 @@ class SteamOvenCard extends BoschCard {
   }
 
   _display(op, busy) {
+    if (this._off) return '– –';
     if (busy) return this._remaining() || '– –';
     return op === 'finished' ? '0h:00m' : this._clock(this._minutes);
   }
@@ -1125,7 +1259,7 @@ class SteamOvenCard extends BoschCard {
     const stepper = (name, key, text) => { const label = this._own(name); return `<div class="step"><span>${label}</span><div>
       <button data-a="${key}" data-v="-1" aria-label="${label} −" ${busy ? 'disabled' : ''}>−</button><b>${text}</b>
       <button data-a="${key}" data-v="1" aria-label="${label} +" ${busy ? 'disabled' : ''}>+</button></div></div>`; };
-    const temp = busy ? num(this._s('setpoint_temperature')) ?? this._temp : this._temperature(prog);
+    const temp = this._off ? null : busy ? num(this._s('setpoint_temperature')) ?? this._temp : this._temperature(prog);
     const actual = num(this._s('oven_current_cavity_temperature'));
     const alarm = num(this._s('alarm_clock')) > 0;
     const pausable = (op === 'run' && this._usable('pause_program')) || (op === 'pause' && this._usable('resume_program'));
@@ -1134,7 +1268,7 @@ class SteamOvenCard extends BoschCard {
         <div class="sub">${temp != null ? temp + ' °C' : ''}${actual != null ? ` · ${this._own('actual')} ${Math.round(actual)} °C` : ''}</div>
         ${this._programLine(P)}<div class="lamps">${this._lamp(this._t('common.door'), this._s('door')?.state === 'open')}${this._lamp(this._own('alarm'), alarm)}
         ${this._wlanLamp()}</div></div>
-      <div class="group">${stepper('temperature', 'temp', temp != null ? temp + '°' : '–')}${stepper('duration', 'minutes', this._minutes + "'")}</div>
+      <div class="group">${stepper('temperature', 'temp', temp != null ? temp + '°' : '–')}${stepper('duration', 'minutes', this._off ? '–' : this._minutes + "'")}</div>
       <div class="group">
         ${this._btn('delay', '', this._delay ? this._t('common.delay').split('\n')[0] + '\n+' + this._delay + 'h' : this._t('common.delay'), this._delay > 0, busy)}
         ${this._btn('alarm', '', this._own('alarm') + '\n' + this._minutes + ' min', alarm, !this._usable('alarm_clock'))}

@@ -20,8 +20,47 @@ const EVENTS = [
   ['program_aborted', 'warn', 'msg.program_aborted'],
 ];
 
+// Werte für standard_zusatz_1/2: Name in der Konfiguration -> [Textschlüssel, Schalter]
+const EXTRAS = { extra_trocknen: OPTIONS[0], halbe_beladung: OPTIONS[1], speed_perfect: OPTIONS[2] };
+// Werte für standard_programm, Reihenfolge wie in PROGRAMS
+const IDS = ['intensiv', 'auto', 'eco', 'leise', 'express', 'maschinenpflege'];
+const extrasOf = (config) => [config.standard_zusatz_1, config.standard_zusatz_2].filter(Boolean);
+
 class DishwasherCard extends BoschCard {
   static prefix = 'dishwasher';
+  static editorFields(t) {
+    const name = (key) => () => oneLine(t(`dishwasher.${key}`));
+    const field = (field_, none, options) => selectField(field_, (key) => (typeof key === 'function' ? key() : t(key)), [['', none], ...options]);
+    const extras = Object.entries(EXTRAS).map(([id, [text]]) => [id, name(text)]);
+    return [
+      field('standard_programm', 'option.none', PROGRAMS.map(([text], i) => [IDS[i], name(text)])),
+      field('standard_zusatz_1', 'option.no_extra', extras),
+      field('standard_zusatz_2', 'option.no_extra', extras),
+    ];
+  }
+  _validate(config) {
+    const fail = () => { throw new Error(translate(config.sprache ?? 'de', 'error.standard_dishwasher')); };
+    if (config?.standard_programm && !IDS.includes(config.standard_programm)) fail();
+    if (extrasOf(config || {}).some((x) => !EXTRAS[x])) fail();
+  }
+  async _onPowerOn() {
+    const i = IDS.indexOf(this._config.standard_programm), wanted = extrasOf(this._config).map((x) => EXTRAS[x][1]);
+    if (i < 0 && !wanted.length) return;
+    if (i >= 0) {
+      if (!await this._waitFor(() => this._options().length)) return;
+      const value = PROGRAMS[i][1].map((k) => P + k).find((v) => this._options().includes(v));
+      if (!await this._defaultProgram(value || P + PROGRAMS[i][1][0])) return;
+    }
+    await this._waitFor(() => wanted.every((key) => this._usable(key)), 5000);
+    // Mit Standardprogramm werden auch die nicht gewählten Zusätze ausgeschaltet
+    for (const [, key] of OPTIONS) {
+      const want = wanted.includes(key);
+      if (!want && i < 0) continue;
+      if (!this._usable(key)) { if (want) this._info = 'msg.default_unavailable'; continue; }
+      if ((this._s(key).state === 'on') !== want)
+        await this._hass.callService('switch', want ? 'turn_on' : 'turn_off', { entity_id: this._map[key] });
+    }
+  }
   get events() { return EVENTS; }
   _findDevice(all) { return this._deviceByProgram(all, P); }
 

@@ -139,5 +139,12 @@ I18N.de = {
   "error.laufrichtung": "laufrichtung: rechts_nach_links oder links_nach_rechts",
   "error.programmwahl": "programmwahl: tasten oder drehknopf",
   "error.standard_programm": "standard_programm: daempfen, regenerieren, gaeren, auftauen",
-  "picker.description": "Bedienleiste mit Meldungszeile"
+  "picker.description": "Bedienleiste mit Meldungszeile",
+  "editor.standard_zusatz_1": "Standard-Zusatzfunktion 1",
+  "editor.standard_zusatz_2": "Standard-Zusatzfunktion 2",
+  "editor.standard_trockenziel": "Standard-Trockenziel",
+  "option.no_extra": "Keine",
+  "msg.default_unavailable": "Eine Standardeinstellung ist auf diesem Gerät nicht verfügbar",
+  "error.standard_dishwasher": "standard_programm: intensiv, auto, eco, leise, express, maschinenpflege; standard_zusatz: extra_trocknen, halbe_beladung, speed_perfect",
+  "error.standard_trockenziel": "standard_trockenziel: schranktrocken_plus, schranktrocken, buegeltrocken"
 };
