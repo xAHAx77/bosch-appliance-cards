@@ -1,4 +1,4 @@
-/* Bosch Appliance Cards 1.5.0 – erzeugt mit build.py, bitte in src/ ändern */
+/* Bosch Appliance Cards 1.5.1 – erzeugt mit build.py, bitte in src/ ändern */
 /* Erstellt mit Unterstützung von Claude (KI-Assistent von Anthropic), Code überwiegend KI-generiert. */
 (() => {
 const I18N = {};
