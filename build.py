@@ -3,7 +3,7 @@
 import json, sys
 from pathlib import Path
 
-VERSION = "1.5.1"
+VERSION = "1.5.2"
 COMMON = ["utils", "messages", "styles", "editor", "base-card"]  # Reihenfolge zählt
 root = Path(__file__).parent
 read = lambda p: p.read_text(encoding="utf-8")

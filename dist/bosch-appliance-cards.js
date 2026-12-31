@@ -1,4 +1,4 @@
-/* Bosch Appliance Cards 1.5.1 – erzeugt mit build.py, bitte in src/ ändern */
+/* Bosch Appliance Cards 1.5.2 – erzeugt mit build.py, bitte in src/ ändern */
 /* Erstellt mit Unterstützung von Claude (KI-Assistent von Anthropic), Code überwiegend KI-generiert. */
 (() => {
 const I18N = {};
@@ -862,7 +862,7 @@ function registerCard(type, Card, { alias } = {}) {
   customElements.define(type, Card);
   if (alias) customElements.define(alias, class extends Card {});
   window.customCards = window.customCards || [];
-  window.customCards.push({ type, name: translate(UI_LANG, `${Card.prefix}.picker`), description: translate(UI_LANG, 'picker.description') });
+  window.customCards.push({ type, name: 'xAHAx · ' + translate(UI_LANG, `${Card.prefix}.picker`), description: translate(UI_LANG, 'picker.description') });
 }
 
 // ===== dishwasher.js =====
