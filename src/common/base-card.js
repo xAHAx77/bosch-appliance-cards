@@ -264,5 +264,5 @@ function registerCard(type, Card, { alias } = {}) {
   customElements.define(type, Card);
   if (alias) customElements.define(alias, class extends Card {});
   window.customCards = window.customCards || [];
-  window.customCards.push({ type, name: translate(UI_LANG, `${Card.prefix}.picker`), description: translate(UI_LANG, 'picker.description') });
+  window.customCards.push({ type, name: 'xAHAx · ' + translate(UI_LANG, `${Card.prefix}.picker`), description: translate(UI_LANG, 'picker.description') });
 }
